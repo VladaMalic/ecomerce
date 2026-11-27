@@ -9,7 +9,8 @@ class ConfigInfoControllerTest {
 
     @Test
     void reportsTheCurrentlyActiveProfile() {
-        MockEnvironment environment = new MockEnvironment().setActiveProfiles("prod");
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
 
         ConfigInfoController.ConfigInfo info = new ConfigInfoController(environment).getConfigInfo();
 

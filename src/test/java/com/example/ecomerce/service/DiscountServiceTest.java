@@ -8,7 +8,10 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DiscountServiceTest {
@@ -27,9 +30,46 @@ class DiscountServiceTest {
 
         assertEquals(
                 new DiscountService.Discount(
-                        BigDecimal.valueOf(100),
+                        BigDecimal.valueOf(100.0),
                         BigDecimal.valueOf(85),
                         BigDecimal.valueOf(15)),
                 service.getDiscount(product));
+        verify(secondStrategy, never()).isApplicable(product);
+    }
+
+    @Test
+    void skipsInapplicableStrategyAndUsesNextApplicableOne() {
+        Product product = new Product();
+        product.setPrice(100);
+        DiscountStrategy firstStrategy = mock(DiscountStrategy.class);
+        DiscountStrategy secondStrategy = mock(DiscountStrategy.class);
+        when(firstStrategy.isApplicable(product)).thenReturn(false);
+        when(secondStrategy.isApplicable(product)).thenReturn(true);
+        when(secondStrategy.getDiscountedPrice(product)).thenReturn(BigDecimal.valueOf(90));
+        when(secondStrategy.getDiscountPercentage()).thenReturn(BigDecimal.TEN);
+
+        DiscountService service = new DiscountService(List.of(firstStrategy, secondStrategy));
+
+        assertEquals(
+                new DiscountService.Discount(
+                        BigDecimal.valueOf(100.0),
+                        BigDecimal.valueOf(90),
+                        BigDecimal.TEN),
+                service.getDiscount(product));
+        verify(firstStrategy, never()).getDiscountedPrice(product);
+        verify(firstStrategy, never()).getDiscountPercentage();
+    }
+
+    @Test
+    void failsClearlyWhenNoStrategyApplies() {
+        Product product = new Product();
+        DiscountStrategy strategy = mock(DiscountStrategy.class);
+        when(strategy.isApplicable(product)).thenReturn(false);
+
+        DiscountService service = new DiscountService(List.of(strategy));
+
+        assertThrows(IllegalStateException.class, () -> service.getDiscount(product));
+        verify(strategy, never()).getDiscountedPrice(product);
+        verify(strategy, never()).getDiscountPercentage();
     }
 }
