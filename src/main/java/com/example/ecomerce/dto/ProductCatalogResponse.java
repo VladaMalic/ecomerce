@@ -13,5 +13,6 @@ public record ProductCatalogResponse(
         BigDecimal discountPercentage,
         int stock,
         long category_id,
+        BigDecimal manualDiscountPercentage,
         Timestamp date) implements Serializable {
 }

@@ -8,6 +8,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Collection;
 import java.util.List;
 
@@ -36,7 +37,15 @@ public class User implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority(role));
+        String normalizedRole = (role == null ? "USER" : role).toUpperCase(Locale.ROOT);
+        if (normalizedRole.startsWith("ROLE_")) {
+            normalizedRole = normalizedRole.substring("ROLE_".length());
+        }
+        if ("ADMIN".equalsIgnoreCase(normalizedRole)
+                && !"admin@impact.md".equalsIgnoreCase(email)) {
+            normalizedRole = "USER";
+        }
+        return List.of(new SimpleGrantedAuthority("ROLE_" + normalizedRole));
     }
 
     @Override

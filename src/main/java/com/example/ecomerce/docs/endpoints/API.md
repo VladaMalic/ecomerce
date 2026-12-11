@@ -9,8 +9,8 @@ JSON examples show DTO property names as serialized by the application.
 | Stage | Purpose | Status | Security features actually present |
 |---|---|---|---|
 | Public pages and configuration | Render the home/login pages and expose active-profile information | Implemented | Public; no API authorization |
-| Authentication | Establish a form-login session and expose the current principal | In progress | Spring Security form login; CSRF remains enabled by default; no login throttling |
-| Catalog and categories | Read and mutate products/categories | Implemented | No authentication/role check on these routes; CSRF filter remains enabled for unsafe browser requests |
+| Authentication | Issue short-lived JWT access tokens and rotating refresh tokens | Implemented | `/api/auth/login`, `/api/auth/refresh`, and `/api/auth/logout`; refresh tokens are stored as SHA-256 hashes and replay is rejected; no login throttling |
+| Catalog and categories | Read products and mutate products/categories | Implemented | Product mutations require `ROLE_ADMIN` and the designated `admin@impact.md` account; categories remain publicly mutable |
 | User management | Read/create/update/delete user records | In progress | `/user/me` and `/api/auth/me` require authentication; user-management mutations have no authorization rule |
 | API registration | Create an account through a dedicated auth API | Not implemented | No `/api/auth/register` endpoint exists |
 | Per-request/user rate limiting | Limit requests by route, IP, account, or authenticated user | Not implemented | No limiter is configured |
@@ -28,7 +28,10 @@ security column below.
 | `GET /` | Render the home page (`gretting.html`) | Implemented | Public |
 | `GET /authentication` | Render the authentication page | Implemented | Public; its form currently posts to `/authentication`, while the configured Spring Security processing URL is `/login` |
 | `POST /login` | Process Spring Security form credentials (`username`, `password`) | Implemented | Form login/session; CSRF protection is enabled by default; no brute-force/rate limit |
-| `POST /manual/login` | Accept JSON login credentials and redirect to `/` | Implemented | Public controller route; custom login flow has no throttling |
+| `POST /manual/login` | Accept JSON login credentials and redirect to `/` | Implemented | Legacy controller route; prefer the token-based `/api/auth/login` endpoint |
+| `POST /api/auth/login` | Verify credentials and issue access/refresh tokens | Implemented | Public; invalid credentials return 401 |
+| `POST /api/auth/refresh` | Rotate a refresh token and issue a new token pair | Implemented | Public; every token is one-use, and reuse of a rotated token returns 401 |
+| `POST /api/auth/logout` | Revoke the supplied refresh token | Implemented | Public; returns 204 |
 | `GET /api/config/info` | Return the active Spring profile | Implemented | Public; response is `{"activeProfile":"..."}` |
 | `GET /category` | List categories | Implemented | Public; response is an array of `{id,name}` |
 | `GET /category/{id}` | Return one category | Implemented | Public; 404 when absent |
@@ -36,10 +39,14 @@ security column below.
 | `PUT /category/{id}` | Update a category | Implemented | No authentication/role check; CSRF filter applies; 404 when absent, 409 for duplicate |
 | `DELETE /category/{id}` | Delete a category | Implemented | No authentication/role check; CSRF filter applies; 204 on success, 404 when absent |
 | `GET /products/all` | List products with current pricing/discount data | Implemented | Public; array of catalog product objects |
+| `GET /api/products` | List products with current pricing/discount data | Implemented | Public; array of catalog product objects |
+| `POST /api/products` | Create a product, including an optional manual discount percentage | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
+| `PUT /api/products/{id}` | Update a product and its manual discount | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
+| `DELETE /api/products/{id}` | Delete a product | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
 | `GET /products/{id}` | Return one product with catalog pricing | Implemented | Public; 404 when absent |
-| `POST /products/add` | Create a product | Implemented | No authentication/role check; CSRF filter applies; 200 on success |
-| `PUT /products/{id}` | Update a product | Implemented | No authentication/role check; CSRF filter applies; 200 on success, 404 when absent |
-| `DELETE /products/delete/{id}` | Delete a product | Implemented | No authentication/role check; CSRF filter applies; 200 on success, 404 when absent |
+| `POST /products/add` | Create a product | Implemented | Requires `ADMIN`; legacy route |
+| `PUT /products/{id}` | Update a product | Implemented | Requires `ADMIN`; legacy route |
+| `DELETE /products/delete/{id}` | Delete a product | Implemented | Requires `ADMIN`; legacy route |
 | `GET /user/{id}` | Return a user record | Implemented | Public; password is excluded from JSON |
 | `POST /user/add` | Create a user record | Implemented | No authentication/role check; CSRF filter applies; 200 on success. This is not a dedicated registration/authentication API |
 | `DELETE /user/delete/{id}` | Delete a user record | Implemented | No authentication/role check; CSRF filter applies; 200 on success, 404 when absent |
@@ -47,26 +54,29 @@ security column below.
 | `GET /user/me` | Redirect an authenticated user to `/` | Implemented | Authentication required; redirects to `/` on success |
 | `GET /api/auth/me` | Return the authenticated user's `{id,username,email,role}` | Implemented | Authentication required; 404 if the principal cannot be matched to a user |
 
-Unsafe methods are subject to Spring Security's default CSRF filter. An
-unauthenticated mutation may therefore be rejected with 403 when a valid CSRF
-token is not supplied even though the route has no authentication/role rule.
-The standalone MVC tests in `src/test` do not install the security filter
-chain, so they verify controller routing/response behavior and do not assert
-CSRF or authentication outcomes.
+The JSON API ignores CSRF checks because its mutation requests use bearer
+tokens; form-login/browser routes keep Spring Security's CSRF protection.
+Protected product mutations return a JSON 401 when no valid authentication is
+present and a distinct JSON 403 when the account lacks the required role.
+Refresh token values are never stored in the database; only their SHA-256
+hashes are persisted in `refresh_tokens`. The manual product discount is
+optional, must be between 0 and 100 percent, and overrides category discounts.
 
 ## Request and response shapes
 
 | Operation | JSON request |
 |---|---|
 | `POST /manual/login` | `{"username":"...","password":"..."}` |
+| `POST /api/auth/login` | `{"username":"...","password":"..."}` |
+| `POST /api/auth/refresh`, `POST /api/auth/logout` | `{"refreshToken":"..."}` |
 | `POST /category`, `PUT /category/{id}` | `{"name":"..."}` |
-| `POST /products/add`, `PUT /products/{id}` | `{"name":"...","description":"...","price":12.5,"stock":3,"category_id":1}` |
+| `POST /api/products`, `PUT /api/products/{id}` | `{"name":"...","description":"...","price":12.5,"stock":3,"category_id":1,"manualDiscountPercentage":10}` |
 | `POST /user/add` | `{"username":"...","email":"...","password":"..."}` |
 
-`GET /products/all` and `GET /products/{id}` return catalog objects with
+`GET /products/all`, `GET /api/products`, and `GET /products/{id}` return catalog objects with
 `id`, `name`, `description`, `price`, `originalPrice`, `discountPercentage`,
-`stock`, `category_id`, and `date`. The displayed `price` can include a
-category discount.
+`stock`, `category_id`, `manualDiscountPercentage`, and `date`. A non-zero
+manual discount determines `price` before the category discount is considered.
 
 Most service errors are raised as `ResponseStatusException` (for example 404
 for missing records). There is no application-wide JSON error format or

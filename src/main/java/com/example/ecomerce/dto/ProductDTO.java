@@ -1,11 +1,14 @@
 package com.example.ecomerce.dto;
 
+import java.math.BigDecimal;
+
 public class ProductDTO {
     private String name;
     private String description;
     private double price;
     private int stock;
     private int category_id;
+    private BigDecimal manualDiscountPercentage = BigDecimal.ZERO;
 
     public String getName() {
         return name;
@@ -45,5 +48,13 @@ public class ProductDTO {
 
     public void setCategory_id(int category_id) {
         this.category_id = category_id;
+    }
+
+    public BigDecimal getManualDiscountPercentage() {
+        return manualDiscountPercentage;
+    }
+
+    public void setManualDiscountPercentage(BigDecimal manualDiscountPercentage) {
+        this.manualDiscountPercentage = manualDiscountPercentage;
     }
 }

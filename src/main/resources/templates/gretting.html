@@ -82,6 +82,44 @@
         #profile-info {
             color: #62676d;
         }
+        .panel {
+            margin: 1.5rem 0;
+            padding: 1.25rem;
+            border-radius: 10px;
+            background: white;
+            box-shadow: 0 2px 8px #0000000d;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: .75rem;
+        }
+        input, textarea, button {
+            box-sizing: border-box;
+            max-width: 100%;
+            padding: .65rem;
+            border: 1px solid #c9cdd2;
+            border-radius: 6px;
+            font: inherit;
+        }
+        button {
+            border: 0;
+            color: white;
+            background: #2457a7;
+            cursor: pointer;
+        }
+        button + button {
+            margin-left: .5rem;
+        }
+        #auth-status, #admin-status, #refresh-status {
+            color: #62676d;
+        }
+        #auth-status.error, #admin-status.error, #refresh-status.error {
+            color: #b42318;
+        }
+        #admin-panel, #refresh-panel {
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -93,6 +131,44 @@
     <p id="profile-info" role="status">Se verifică profilul aplicației...</p>
     <p id="status" role="status">Se încarcă produsele...</p>
     <section id="catalog" aria-label="Produse"></section>
+    <section class="panel" aria-labelledby="auth-heading">
+        <h2 id="auth-heading">Autentificare și sesiune</h2>
+        <form id="login-form" class="form-grid">
+            <label>Utilizator <input name="username" autocomplete="username" required></label>
+            <label>Parolă <input name="password" type="password" autocomplete="current-password" required></label>
+            <button type="submit">Autentificare</button>
+        </form>
+        <p id="auth-status" role="status">Autentifică-te pentru consola de token-uri.</p>
+        <button id="logout-button" type="button" hidden>Deconectare</button>
+    </section>
+    <section id="refresh-panel" class="panel" aria-labelledby="refresh-heading">
+        <h2 id="refresh-heading">Consolă refresh token</h2>
+        <label for="refresh-token">Refresh token curent</label>
+        <textarea id="refresh-token" rows="3" style="width: 100%" autocomplete="off"></textarea>
+        <p>
+            <button id="refresh-button" type="button">Rotește token-ul</button>
+            <button id="reuse-button" type="button">Reutilizează token-ul vechi</button>
+        </p>
+        <p id="refresh-status" role="status">Consola devine disponibilă după autentificare.</p>
+    </section>
+    <section id="admin-panel" class="panel" aria-labelledby="admin-heading">
+        <h2 id="admin-heading">Administrare produse</h2>
+        <p>Disponibilă doar pentru admin@impact.md.</p>
+        <form id="product-form" class="form-grid">
+            <input name="id" type="number" min="1" placeholder="ID (doar pentru editare)">
+            <input name="name" placeholder="Nume" required>
+            <input name="description" placeholder="Descriere">
+            <input name="price" type="number" min="0" step="0.01" placeholder="Preț" required>
+            <input name="stock" type="number" min="0" step="1" placeholder="Stoc" required>
+            <input name="category_id" type="number" min="1" step="1" placeholder="ID categorie" required>
+            <input name="manualDiscountPercentage" type="number" min="0" max="100" step="0.01"
+                   value="0" placeholder="Reducere manuală (%)" required>
+            <button type="submit">Creează produs</button>
+            <button id="update-product" type="button">Actualizează produs</button>
+            <button id="delete-product" type="button">Șterge după ID</button>
+        </form>
+        <p id="admin-status" role="status"></p>
+    </section>
 </main>
 <script>
     const catalog = document.querySelector("#catalog");
@@ -102,6 +178,35 @@
         style: "currency",
         currency: "RON"
     });
+    const loginForm = document.querySelector("#login-form");
+    const authStatus = document.querySelector("#auth-status");
+    const refreshPanel = document.querySelector("#refresh-panel");
+    const refreshInput = document.querySelector("#refresh-token");
+    const refreshStatus = document.querySelector("#refresh-status");
+    const adminPanel = document.querySelector("#admin-panel");
+    const adminStatus = document.querySelector("#admin-status");
+    const productForm = document.querySelector("#product-form");
+    let accessToken = null;
+    let previousRefreshToken = null;
+
+    function setStatus(element, message, isError = false) {
+        element.textContent = message;
+        element.classList.toggle("error", isError);
+    }
+
+    async function apiRequest(url, options = {}, useAccessToken = true) {
+        const headers = new Headers(options.headers || {});
+        if (accessToken && useAccessToken) {
+            headers.set("Authorization", `Bearer ${accessToken}`);
+        }
+        const response = await fetch(url, { ...options, headers });
+        if (!response.ok) {
+            const body = await response.text();
+            throw new Error(body || `Solicitarea a eșuat (${response.status}).`);
+        }
+        const body = await response.text();
+        return body ? JSON.parse(body) : null;
+    }
 
     function addText(parent, tag, className, value) {
         const element = document.createElement(tag);
@@ -129,8 +234,183 @@
         }
         card.append(price);
         addText(card, "p", "availability", `Stoc: ${product.stock}`);
+        if (Number(product.manualDiscountPercentage) > 0) {
+            addText(card, "p", "availability", `Reducere manuală: ${product.manualDiscountPercentage}%`);
+        }
         catalog.append(card);
     }
+
+    async function loadProducts() {
+        try {
+            const products = await apiRequest("/api/products");
+            catalog.replaceChildren();
+            status.hidden = true;
+            if (products.length === 0) {
+                status.hidden = false;
+                status.textContent = "Nu există produse în catalog.";
+                return;
+            }
+            products.forEach(renderProduct);
+        } catch (error) {
+            status.textContent = "Catalogul nu este disponibil momentan.";
+            status.classList.add("error");
+        }
+    }
+
+    async function refreshProfile() {
+        try {
+            const profile = await apiRequest("/api/auth/me");
+            authStatus.textContent = `Autentificat ca ${profile.email} (${profile.role}).`;
+            document.querySelector("#logout-button").hidden = false;
+            adminPanel.style.display = profile.email.toLowerCase() === "admin@impact.md"
+                    && ["ADMIN", "ROLE_ADMIN"].includes(String(profile.role).toUpperCase())
+                    ? "block" : "none";
+        } catch (error) {
+            adminPanel.style.display = "none";
+            authStatus.textContent = "Profilul nu este disponibil pentru sesiunea curentă.";
+            authStatus.classList.add("error");
+        }
+    }
+
+    loginForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const formData = new FormData(loginForm);
+        try {
+            const tokens = await apiRequest("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: formData.get("username"),
+                    password: formData.get("password")
+                })
+            }, false);
+            accessToken = tokens.token;
+            previousRefreshToken = null;
+            refreshInput.value = tokens.refreshToken;
+            refreshPanel.style.display = "block";
+            setStatus(authStatus, "Autentificare reușită.");
+            await refreshProfile();
+        } catch (error) {
+            setStatus(authStatus, "Autentificare eșuată. Verifică utilizatorul și parola.", true);
+        }
+    });
+
+    document.querySelector("#refresh-button").addEventListener("click", async () => {
+        try {
+            const tokens = await apiRequest("/api/auth/refresh", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refreshToken: refreshInput.value })
+            }, false);
+            previousRefreshToken = refreshInput.value;
+            accessToken = tokens.token;
+            refreshInput.value = tokens.refreshToken;
+            setStatus(refreshStatus, "Token rotit. Token-ul anterior a fost revocat.");
+            await refreshProfile();
+        } catch (error) {
+            setStatus(refreshStatus, "Refresh respins. Token invalid, expirat sau deja utilizat.", true);
+        }
+    });
+
+    document.querySelector("#reuse-button").addEventListener("click", async () => {
+        if (!previousRefreshToken) {
+            setStatus(refreshStatus, "Rotește mai întâi token-ul curent pentru a testa reutilizarea.", true);
+            return;
+        }
+        try {
+            await apiRequest("/api/auth/refresh", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refreshToken: previousRefreshToken })
+            }, false);
+            setStatus(refreshStatus, "Eroare: token-ul vechi a fost acceptat.", true);
+        } catch (error) {
+            setStatus(refreshStatus, "Așteptat: token-ul vechi este revocat (401).");
+        }
+    });
+
+    document.querySelector("#logout-button").addEventListener("click", async () => {
+        try {
+            await apiRequest("/api/auth/logout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refreshToken: refreshInput.value })
+            }, false);
+            accessToken = null;
+            previousRefreshToken = null;
+            refreshInput.value = "";
+            refreshPanel.style.display = "none";
+            adminPanel.style.display = "none";
+            document.querySelector("#logout-button").hidden = true;
+            setStatus(authStatus, "Sesiune închisă; refresh token-ul a fost revocat.");
+        } catch (error) {
+            setStatus(authStatus, "Deconectarea a eșuat.", true);
+        }
+    });
+
+    productForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const formData = new FormData(productForm);
+        try {
+            await apiRequest("/api/products", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(productPayload(formData))
+            });
+            setStatus(adminStatus, "Produs creat.");
+            productForm.reset();
+            productForm.elements.manualDiscountPercentage.value = "0";
+            await loadProducts();
+        } catch (error) {
+            setStatus(adminStatus, "Crearea produsului a eșuat. Verifică datele și rolul.", true);
+        }
+    });
+
+    function productPayload(formData) {
+        return {
+            name: formData.get("name"),
+            description: formData.get("description"),
+            price: Number(formData.get("price")),
+            stock: Number(formData.get("stock")),
+            category_id: Number(formData.get("category_id")),
+            manualDiscountPercentage: Number(formData.get("manualDiscountPercentage"))
+        };
+    }
+
+    document.querySelector("#update-product").addEventListener("click", async () => {
+        const formData = new FormData(productForm);
+        const id = formData.get("id");
+        if (!id) {
+            setStatus(adminStatus, "Introdu ID-ul produsului pentru editare.", true);
+            return;
+        }
+        try {
+            await apiRequest(`/api/products/${encodeURIComponent(id)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(productPayload(formData))
+            });
+            setStatus(adminStatus, "Produs actualizat.");
+            await loadProducts();
+        } catch (error) {
+            setStatus(adminStatus, "Actualizarea produsului a eșuat.", true);
+        }
+    });
+
+    document.querySelector("#delete-product").addEventListener("click", async () => {
+        const id = productForm.elements.id.value;
+        if (!id) {
+            setStatus(adminStatus, "Introdu ID-ul produsului pentru ștergere.", true);
+            return;
+        }
+        try {
+            await apiRequest(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+            setStatus(adminStatus, "Produs șters.");
+            await loadProducts();
+        } catch (error) {
+            setStatus(adminStatus, "Ștergerea produsului a eșuat.", true);
+        }
+    });
 
     fetch("/api/config/info")
         .then(response => {
@@ -147,26 +427,7 @@
             profileInfo.classList.add("error");
         });
 
-    fetch("/products/all")
-        .then(response => {
-            if (!response.ok) {
-                throw new Error("Produsele nu au putut fi încărcate.");
-            }
-            return response.json();
-        })
-        .then(products => {
-            status.hidden = true;
-            if (products.length === 0) {
-                status.hidden = false;
-                status.textContent = "Nu există produse în catalog.";
-                return;
-            }
-            products.forEach(renderProduct);
-        })
-        .catch(() => {
-            status.textContent = "Catalogul nu este disponibil momentan.";
-            status.classList.add("error");
-        });
+    loadProducts();
 </script>
 </body>
 </html>

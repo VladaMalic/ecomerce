@@ -1,6 +1,7 @@
 package com.example.ecomerce.service;
 
 import com.example.ecomerce.dto.ProductCatalogResponse;
+import com.example.ecomerce.dto.ProductDTO;
 import com.example.ecomerce.model.Product;
 import com.example.ecomerce.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,56 @@ class ProductServiceTest {
         assertEquals(List.of(), productService.getAllProducts());
 
         verify(discountService, never()).getDiscount(org.mockito.ArgumentMatchers.any(Product.class));
+    }
+
+    @Test
+    void createProductPersistsManualDiscountPercentage() {
+        ProductDTO dto = new ProductDTO();
+        dto.setName("Camera");
+        dto.setDescription("Digital camera");
+        dto.setPrice(100);
+        dto.setStock(3);
+        dto.setCategory_id(2);
+        dto.setManualDiscountPercentage(BigDecimal.valueOf(20));
+
+        productService.createProduct(dto);
+
+        org.mockito.ArgumentCaptor<Product> captor = org.mockito.ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(BigDecimal.valueOf(20), captor.getValue().getManualDiscountPercentage());
+    }
+
+    @Test
+    void createProductRejectsManualDiscountAboveOneHundredPercent() {
+        ProductDTO dto = new ProductDTO();
+        dto.setManualDiscountPercentage(BigDecimal.valueOf(100.01));
+
+        assertThrows(ResponseStatusException.class, () -> productService.createProduct(dto));
+
+        verify(productRepository, never()).save(org.mockito.ArgumentMatchers.any(Product.class));
+    }
+
+    @Test
+    void updateProductPersistsTheManualDiscount() {
+        Product current = product();
+        when(productRepository.findById(7L)).thenReturn(Optional.of(current));
+        ProductDTO dto = new ProductDTO();
+        dto.setManualDiscountPercentage(BigDecimal.valueOf(18));
+
+        productService.updateProduct(7L, dto);
+
+        assertEquals(BigDecimal.valueOf(18), current.getManualDiscountPercentage());
+        verify(productRepository).save(current);
+    }
+
+    @Test
+    void updateProductRejectsNegativeManualDiscountBeforeLookup() {
+        ProductDTO dto = new ProductDTO();
+        dto.setManualDiscountPercentage(BigDecimal.valueOf(-1));
+
+        assertThrows(ResponseStatusException.class, () -> productService.updateProduct(7L, dto));
+
+        verify(productRepository, never()).findById(7L);
     }
 
     private Product product() {

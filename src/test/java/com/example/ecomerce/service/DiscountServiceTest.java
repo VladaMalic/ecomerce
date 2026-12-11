@@ -72,4 +72,56 @@ class DiscountServiceTest {
         verify(strategy, never()).getDiscountedPrice(product);
         verify(strategy, never()).getDiscountPercentage();
     }
+
+    @Test
+    void manualDiscountOverridesApplicableStrategies() {
+        Product product = new Product();
+        product.setPrice(100);
+        product.setManualDiscountPercentage(BigDecimal.valueOf(25));
+        DiscountStrategy strategy = mock(DiscountStrategy.class);
+        when(strategy.isApplicable(product)).thenReturn(true);
+
+        DiscountService service = new DiscountService(List.of(strategy));
+
+        assertEquals(
+                new DiscountService.Discount(
+                        BigDecimal.valueOf(100.0),
+                        BigDecimal.valueOf(75).setScale(2),
+                        BigDecimal.valueOf(25)),
+                service.getDiscount(product));
+        verify(strategy, never()).isApplicable(product);
+    }
+
+    @Test
+    void zeroManualDiscountLeavesAutomaticStrategiesInControl() {
+        Product product = new Product();
+        product.setPrice(100);
+        product.setManualDiscountPercentage(BigDecimal.ZERO);
+        DiscountStrategy automaticDiscount = mock(DiscountStrategy.class);
+        when(automaticDiscount.isApplicable(product)).thenReturn(true);
+        when(automaticDiscount.getDiscountedPrice(product)).thenReturn(BigDecimal.valueOf(85));
+        when(automaticDiscount.getDiscountPercentage()).thenReturn(BigDecimal.valueOf(15));
+
+        assertEquals(
+                new DiscountService.Discount(
+                        BigDecimal.valueOf(100.0),
+                        BigDecimal.valueOf(85),
+                        BigDecimal.valueOf(15)),
+                new DiscountService(List.of(automaticDiscount)).getDiscount(product));
+        verify(automaticDiscount).isApplicable(product);
+    }
+
+    @Test
+    void oneHundredPercentManualDiscountProducesAZeroPrice() {
+        Product product = new Product();
+        product.setPrice(12.5);
+        product.setManualDiscountPercentage(BigDecimal.valueOf(100));
+
+        DiscountService.Discount discount =
+                new DiscountService(List.of()).getDiscount(product);
+
+        assertEquals(BigDecimal.ZERO.setScale(2), discount.price());
+        assertEquals(BigDecimal.valueOf(100), discount.discountPercentage());
+    }
+
 }

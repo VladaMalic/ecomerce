@@ -5,6 +5,7 @@ import com.example.ecomerce.pricing.DiscountStrategy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -17,6 +18,16 @@ public class DiscountService {
     }
 
     public Discount getDiscount(Product product) {
+        BigDecimal manualPercentage = product.getManualDiscountPercentage();
+        if (manualPercentage != null && manualPercentage.signum() > 0) {
+            BigDecimal price = BigDecimal.valueOf(product.getPrice())
+                    .multiply(BigDecimal.ONE.subtract(manualPercentage.movePointLeft(2)))
+                    .setScale(2, RoundingMode.HALF_UP);
+            return new Discount(
+                    BigDecimal.valueOf(product.getPrice()),
+                    price,
+                    manualPercentage);
+        }
         DiscountStrategy strategy = strategies.stream()
                 .filter(candidate -> candidate.isApplicable(product))
                 .findFirst()

@@ -51,8 +51,9 @@ database-free MockMvc tests.
 ## Current implementation snapshot
 
 - Public catalog/category routes and user-management routes are present.
-- Form login is configured; `/user/me` and `/api/auth/me` require an
-  authenticated principal.
+- Form login is configured; `/api/auth/login` issues JWT access/refresh token
+  pairs and `/api/auth/refresh` rotates refresh tokens. Product mutations
+  require the ADMIN role assigned to `admin@impact.md`.
 - A dedicated `/api/auth/register` endpoint, brute-force protection, and
   request/user rate limits are not implemented.
 - See the API and security references for endpoint-level details and

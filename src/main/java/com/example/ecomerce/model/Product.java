@@ -4,6 +4,7 @@ package com.example.ecomerce.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 
+import java.math.BigDecimal;
 import java.io.Serializable;
 import java.sql.Timestamp;
 
@@ -31,6 +32,9 @@ public class Product implements Serializable {
 
     @Column(name = "category_id")
     private long category_id ;
+
+    @Column(name = "manual_discount_percentage", precision = 5, scale = 2)
+    private BigDecimal manualDiscountPercentage = BigDecimal.ZERO;
 
     @Column(name = "created_at")
     @NotNull
@@ -82,6 +86,14 @@ public class Product implements Serializable {
 
     public void setCategory_id(long category_id) {
         this.category_id = category_id;
+    }
+
+    public BigDecimal getManualDiscountPercentage() {
+        return manualDiscountPercentage;
+    }
+
+    public void setManualDiscountPercentage(BigDecimal manualDiscountPercentage) {
+        this.manualDiscountPercentage = manualDiscountPercentage;
     }
 
     public Timestamp getDate() {

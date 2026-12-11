@@ -12,14 +12,14 @@ alone does not mean a protection is wired to every request.
 | SQL injection | Implemented in existing repository access | Repositories use Spring Data/JPA derived queries; no raw SQL concatenation was found in the repository layer. Preserve parameterized JPA queries if custom queries are added. |
 | XSS | In progress | The home page renders API-provided values with `textContent`, and Thymeleaf escapes normal template output. There is no comprehensive output-encoding policy/test coverage or explicit Content Security Policy. Keep untrusted values out of HTML/script contexts and avoid `th:utext`/`innerHTML` for them. |
 | Password storage | In progress / inconsistent | `AuthService` uses BCrypt, but `UserService.createUser` persists the supplied password without encoding. The public `/user/add` path reaches this service. Do not treat all created accounts as safely hashed. |
-| Authentication and authorization | In progress | Form login is configured. Only `/user/me` and `/api/auth/me` require an authenticated principal. Other user mutations and product/category mutations have no role/authentication restriction. HTTP Basic is not enabled despite the OpenAPI declaration. |
+| Authentication and authorization | Implemented for product writes | Form login remains; `/api/auth/login` issues JWTs, a request filter validates bearer tokens, refresh tokens rotate and revoke on use, and product mutations require `ROLE_ADMIN` for `admin@impact.md`. Category and user-management mutation authorization remains incomplete. |
 | Brute-force resistance | Not implemented | No account lockout, failed-attempt tracking, delay, or login-attempt limiter is wired for `/login` or `/manual/login`. |
 | Session fixation | In progress | Spring Security form-login defaults apply; no explicit session policy is configured. `/manual/login` manually sets an authentication token and should not be assumed to receive the same session-fixation treatment as framework-managed authentication. |
 | Session hijacking and cookie hardening | Not implemented explicitly | No explicit session cookie `Secure`, `HttpOnly`, or `SameSite` settings, session timeout, concurrent-session limit, or session revocation mechanism were found. Use HTTPS and configure secure cookie/session settings at the application or trusted proxy layer. |
-| CSRF | Framework default | CSRF has not been disabled; unsafe browser requests are subject to Spring Security's default protection. The standalone MVC tests do not exercise this filter. |
+| CSRF | API exception | Spring Security protects browser/form requests; `/api/**` is excluded because these endpoints use bearer authentication. |
 | Rate limiting | Not implemented | No request, IP, account, or authenticated-user rate limiter is wired. Redis is configured for caching; it is not currently used to enforce quotas. |
 | CORS | Implemented with profile configuration | `/api/**` uses configured origin/method/header/credential values. Development defaults are permissive for local use; production values must be explicitly configured. CORS is not an authorization control. |
-| JWT | Not wired to HTTP authentication | A JWT service can issue signed tokens, but there is no request token parser/filter applying them to these routes. The API currently uses Spring Security form/session authentication. |
+| JWT | Implemented for API authentication | HS256 bearer tokens are validated for signature and expiration on each request. Refresh tokens are opaque, stored hashed, locked during rotation, and rejected after their first use. Access tokens remain valid until their short configured expiration. |
 
 ## SQL injection
 
@@ -63,8 +63,9 @@ authentication, and define idle/absolute expiry and logout invalidation.
 Explicit application settings for those cookie/session controls were not
 found. Spring Security's default form-login behavior does not establish that
 the custom `/manual/login` flow or deployment proxy has equivalent behavior.
-The JWT service is not currently a substitute for a configured authentication
-filter.
+The API bearer filter is separate from the form-login session. Logging out
+revokes the submitted refresh token; already-issued access tokens remain valid
+until expiration.
 
 ## Rate-limit scope
 
@@ -86,8 +87,7 @@ existing Redis cache configuration alone does not provide this behavior.
 
 ## Verification boundaries
 
-The added standalone `MockMvc` tests use mocked services and do not start
+The standalone `MockMvc` tests use mocked services and do not start
 PostgreSQL, Redis, or Spring Security's filter chain. They verify selected
-controller routes only. They do not establish that the security gaps above
-have been fixed; the statuses in this document remain the observed source
-state.
+controller routes and service-level refresh/role/discount behavior, not a
+database-backed end-to-end authentication flow.
