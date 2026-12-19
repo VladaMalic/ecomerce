@@ -90,7 +90,21 @@ paths:
     get:
       tags: [Products]
       operationId: getApiProducts
-      summary: List products
+      summary: List products, optionally filtered by name and category
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Trigram similarity search over product names
+          schema:
+            type: string
+        - name: category_id
+          in: query
+          required: false
+          description: Filter products by category ID
+          schema:
+            type: integer
+            format: int64
       responses:
         '200':
           description: Products returned

@@ -110,6 +110,34 @@ class ProductServiceTest {
     }
 
     @Test
+    void getProductsUsesTrigramSearchWithCategoryAndTrimmedTerm() {
+        Product product = product();
+        when(productRepository.searchByName("camera", 2L)).thenReturn(List.of(product));
+        when(discountService.getDiscount(product)).thenReturn(
+                new DiscountService.Discount(
+                        BigDecimal.valueOf(100),
+                        BigDecimal.valueOf(100),
+                        BigDecimal.ZERO));
+
+        assertEquals(7L, productService.getProducts(" camera ", 2L).getFirst().id());
+
+        verify(productRepository).searchByName("camera", 2L);
+        verify(productRepository, never()).findAll();
+    }
+
+    @Test
+    void getProductsCanFilterByCategoryWithoutSearch() {
+        when(productRepository.findAllByCategoryId(2L)).thenReturn(List.of());
+
+        assertEquals(List.of(), productService.getProducts(null, 2L));
+
+        verify(productRepository).findAllByCategoryId(2L);
+        verify(productRepository, never()).searchByName(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void createProductPersistsManualDiscountPercentage() {
         ProductDTO dto = new ProductDTO();
         dto.setName("Camera");

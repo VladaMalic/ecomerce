@@ -85,6 +85,19 @@ class ApiEndpointsMvcTest {
     }
 
     @Test
+    void apiProductSearchPassesSearchAndCategoryFilters() throws Exception {
+        when(productService.getProducts("camera", 3L)).thenReturn(java.util.List.of());
+
+        mockMvc.perform(get("/api/products")
+                        .queryParam("search", "camera")
+                        .queryParam("category_id", "3"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        verify(productService).getProducts("camera", 3L);
+    }
+
+    @Test
     void apiProductUpdateAndDeleteRoutesReachTheService() throws Exception {
         mockMvc.perform(put("/api/products/7")
                         .contentType(MediaType.APPLICATION_JSON)

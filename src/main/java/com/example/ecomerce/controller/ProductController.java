@@ -25,7 +25,12 @@ public class ProductController {
     @GetMapping({"/products/all", "/api/products"})
     @Operation(summary = "List of all products")
     @ApiResponse(responseCode = "200", description = "List returned successfully")
-    public List<ProductCatalogResponse> getAllProducts(){
+    public List<ProductCatalogResponse> getAllProducts(
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "category_id", required = false) Long categoryId) {
+        if (search != null || categoryId != null) {
+            return productService.getProducts(search, categoryId);
+        }
         return productService.getAllProducts();
     }
 

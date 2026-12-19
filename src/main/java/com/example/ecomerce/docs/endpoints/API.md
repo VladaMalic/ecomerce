@@ -39,7 +39,7 @@ security column below.
 | `PUT /category/{id}` | Update a category | Implemented | No authentication/role check; CSRF filter applies; 404 when absent, 409 for duplicate |
 | `DELETE /category/{id}` | Delete a category | Implemented | No authentication/role check; CSRF filter applies; 204 on success, 404 when absent |
 | `GET /products/all` | List products with current pricing/discount data | Implemented | Public; array of catalog product objects |
-| `GET /api/products` | List products with current pricing/discount data | Implemented | Public; array of catalog product objects |
+| `GET /api/products` | List products with current pricing/discount data; optionally search by name and/or filter by category | Implemented | Public; array of catalog product objects |
 | `POST /api/products` | Create a product, including an optional manual discount percentage | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
 | `PUT /api/products/{id}` | Update a product and its manual discount | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
 | `DELETE /api/products/{id}` | Delete a product | Implemented | Requires a valid JWT and the `ADMIN` role for `admin@impact.md`; 401 if unauthenticated, 403 if not authorized |
@@ -77,6 +77,10 @@ optional, must be between 0 and 100 percent, and overrides category discounts.
 `id`, `name`, `description`, `price`, `originalPrice`, `discountPercentage`,
 `stock`, `category_id`, `manualDiscountPercentage`, and `date`. A non-zero
 manual discount determines `price` before the category discount is considered.
+`GET /api/products?search=camera&category_id=2` applies PostgreSQL trigram
+similarity search to product names and can combine it with the category filter.
+The `pg_trgm` extension and `idx_products_name_trgm` index must be installed
+using `src/main/resources/db/indexes/products-name-trgm.sql`.
 
 Most service errors are raised as `ResponseStatusException` (for example 404
 for missing records). There is no application-wide JSON error format or
