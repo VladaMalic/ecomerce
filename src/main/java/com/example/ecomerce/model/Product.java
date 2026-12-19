@@ -33,6 +33,10 @@ public class Product implements Serializable {
     @Column(name = "category_id")
     private long category_id ;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id", insertable = false, updatable = false)
+    private Category category;
+
     @Column(name = "manual_discount_percentage", precision = 5, scale = 2)
     private BigDecimal manualDiscountPercentage = BigDecimal.ZERO;
 
@@ -86,6 +90,17 @@ public class Product implements Serializable {
 
     public void setCategory_id(long category_id) {
         this.category_id = category_id;
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    public void setCategory(Category category) {
+        this.category = category;
+        if (category != null) {
+            this.category_id = category.getId();
+        }
     }
 
     public BigDecimal getManualDiscountPercentage() {

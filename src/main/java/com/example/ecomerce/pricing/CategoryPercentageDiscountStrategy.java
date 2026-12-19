@@ -35,6 +35,9 @@ public class CategoryPercentageDiscountStrategy implements DiscountStrategy {
 
     @Override
     public boolean isApplicable(Product product) {
+        if (product.getCategory() != null) {
+            return product.getCategory().getName().trim().equalsIgnoreCase(categoryName.trim());
+        }
         return categoryRepository.findById(product.getCategory_id())
                 .map(category -> category.getName().trim().equalsIgnoreCase(categoryName.trim()))
                 .orElse(false);

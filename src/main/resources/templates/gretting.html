@@ -47,6 +47,31 @@
             min-height: 2.5rem;
             color: #62676d;
         }
+        .product-name-button {
+            width: auto;
+            max-width: 100%;
+            margin: 0;
+            padding: 0;
+            color: #2457a7;
+            background: transparent;
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-align: left;
+        }
+        #product-detail {
+            display: none;
+        }
+        #product-detail dl {
+            display: grid;
+            grid-template-columns: minmax(120px, 180px) 1fr;
+            gap: .5rem 1rem;
+        }
+        #product-detail dt {
+            font-weight: 700;
+        }
+        #product-detail dd {
+            margin: 0;
+        }
         .price {
             display: flex;
             align-items: baseline;
@@ -131,6 +156,11 @@
     <p id="profile-info" role="status">Se verifică profilul aplicației...</p>
     <p id="status" role="status">Se încarcă produsele...</p>
     <section id="catalog" aria-label="Produse"></section>
+    <section id="product-detail" class="panel" aria-labelledby="product-detail-heading">
+        <h2 id="product-detail-heading">Detalii produs</h2>
+        <p id="product-detail-status" role="status">Se încarcă detaliile...</p>
+        <dl id="product-detail-content"></dl>
+    </section>
     <section class="panel" aria-labelledby="auth-heading">
         <h2 id="auth-heading">Autentificare și sesiune</h2>
         <form id="login-form" class="form-grid">
@@ -220,7 +250,14 @@
         const card = document.createElement("article");
         const hasDiscount = Number(product.discountPercentage) > 0;
         card.className = hasDiscount ? "product discounted" : "product";
-        addText(card, "h2", "", product.name);
+        const heading = document.createElement("h2");
+        const nameButton = document.createElement("button");
+        nameButton.type = "button";
+        nameButton.className = "product-name-button";
+        nameButton.textContent = product.name;
+        nameButton.addEventListener("click", () => loadProductDetail(product.id));
+        heading.append(nameButton);
+        card.append(heading);
         addText(card, "p", "description", product.description || "");
 
         const price = document.createElement("p");
@@ -238,6 +275,41 @@
             addText(card, "p", "availability", `Reducere manuală: ${product.manualDiscountPercentage}%`);
         }
         catalog.append(card);
+    }
+
+    async function loadProductDetail(id) {
+        const detail = document.querySelector("#product-detail");
+        const detailStatus = document.querySelector("#product-detail-status");
+        const detailContent = document.querySelector("#product-detail-content");
+        detail.style.display = "block";
+        detailContent.replaceChildren();
+        setStatus(detailStatus, "Se încarcă detaliile...");
+        const startedAt = performance.now();
+        try {
+            const product = await apiRequest(`/api/products/${encodeURIComponent(id)}`);
+            const elapsed = Math.round(performance.now() - startedAt);
+            detailContent.replaceChildren();
+            const fields = [
+                ["Nume", product.name],
+                ["Descriere", product.description || "Fără descriere"],
+                ["Preț", priceFormatter.format(product.price)],
+                ["Preț inițial", priceFormatter.format(product.originalPrice)],
+                ["Reducere", `${product.discountPercentage}%`],
+                ["Stoc", product.stock],
+                ["Categorie", product.category_id]
+            ];
+            fields.forEach(([label, value]) => {
+                const term = document.createElement("dt");
+                term.textContent = label;
+                const description = document.createElement("dd");
+                description.textContent = value;
+                detailContent.append(term, description);
+            });
+            setStatus(detailStatus, `Detalii încărcate în ${elapsed} ms.`);
+            detail.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (error) {
+            setStatus(detailStatus, "Detaliile produsului nu sunt disponibile.", true);
+        }
     }
 
     async function loadProducts() {

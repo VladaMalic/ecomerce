@@ -60,7 +60,9 @@ public class ProductService {
                 .toList();
     }
 
-    @Cacheable(value = "products", key = "'filtered:' + #search + ':category:' + #categoryId")
+    @Cacheable(
+            value = "products",
+            key = "'search:' + (#search == null ? 'all' : #search.trim()) + ':category:' + (#categoryId == null ? 'all' : #categoryId)")
     public List<ProductCatalogResponse> getProducts(String search, Long categoryId) {
         String normalizedSearch = search == null ? null : search.trim();
         List<Product> products;
@@ -74,6 +76,7 @@ public class ProductService {
         return products.stream().map(this::toCatalogResponse).toList();
     }
 
+    @Cacheable(value = "products", key = "'detail:' + #id")
     public ProductCatalogResponse getProductDetails(Long id) {
         return toCatalogResponse(getProductById(id));
     }
